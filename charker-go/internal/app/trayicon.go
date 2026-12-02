@@ -32,7 +32,7 @@ func trayDigits(st AppState) (text string, stale, ok bool) {
 	var total float64
 	for _, p := range s.Telemetry.Ports {
 		if p.StatusCode != 0 {
-			total += p.Power
+			total += p.Voltage * p.Current
 		}
 	}
 	total = math.Min(math.Max(total, 0), 999)

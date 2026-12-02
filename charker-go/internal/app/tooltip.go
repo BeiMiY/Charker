@@ -38,7 +38,7 @@ func (a *App) trayToolTip(st AppState) string {
 			}
 		}
 		if portIsOn(t) {
-			total += t.Power
+			total += t.Voltage * t.Current
 		}
 		if p.HideIdlePorts && !portIsDelivering(t) {
 			continue
@@ -49,7 +49,7 @@ func (a *App) trayToolTip(st AppState) string {
 		case !portIsOn(t):
 			ports = append(ports, string(id)+" "+a.tr(textPortOff))
 		default:
-			ports = append(ports, fmt.Sprintf("%s %s W", id, watts(t.Power, p.Decimals)))
+			ports = append(ports, fmt.Sprintf("%s %s W", id, watts(t.Voltage*t.Current, p.Decimals)))
 		}
 	}
 	lines := []string{fmt.Sprintf("%s · %s W", name, watts(total, p.Decimals))}

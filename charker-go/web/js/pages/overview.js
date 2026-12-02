@@ -242,7 +242,7 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
   const stale = state.session.isStale;
   const delivering = portIsDelivering(telemetry);
   const on = portIsOn(telemetry);
-  const watts = on ? telemetry?.power || 0 : 0;
+  const watts = on ? telemetry?.voltage * telemetry?.current || 0 : 0;
   const readings = portHasReadings(telemetry);
   const canSwitch = state.session.writesEnabled && isLive(state.session) && telemetry != null;
   const schedule = activeSchedule(state, index);
