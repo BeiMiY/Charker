@@ -46,6 +46,10 @@ const X_TICKS = { session: 4, day: 5, week: 7, month: 5, all: 6 };
 const AXIS_UNIT = { session: 60000, day: 3600000, week: 86400000, month: 86400000, all: 0 };
 const METRICS = ['energy', 'averagePower', 'peakPower'];
 const METRIC_TITLE = { energy: '能量', averagePower: '平均', peakPower: '峰值' };
+// Session-chart metrics: power (total + per-port), voltage (per-port), current (per-port).
+const SESSION_METRICS = ['power', 'voltage', 'current'];
+const SESSION_METRIC_TITLE = { power: '功率', voltage: '电压', current: '电流' };
+const SESSION_METRIC_UNIT = { power: 'W', voltage: 'V', current: 'A' };
 const CLEAR = {
   day: { menu: '清空今天的记录…', title: '清空今天的能耗记录？', button: '清空今天', done: '今天的能耗记录已清空' },
   week: { menu: '清空本周的记录…', title: '清空本周的能耗记录？', button: '清空本周', done: '本周的能耗记录已清空' },
@@ -246,6 +250,14 @@ function localize(text) {
 function metricValue(metric, p) {
   const v = metric === 'energy' ? p.energyWh : metric === 'averagePower' ? p.averageWatts : p.peakWatts;
   return Number.isFinite(v) ? Math.max(0, v) : 0;
+}
+
+/** Pulls the chosen metric out of one history sample for the session chart. */
+function sampleMetricValue(sample, metric, slot) {
+  if (metric === 'power') return sample.perPort?.[slot] ?? 0;
+  if (metric === 'voltage') return sample.perPortVoltage?.[slot] ?? 0;
+  if (metric === 'current') return sample.perPortCurrent?.[slot] ?? 0;
+  return 0;
 }
 
 function metricAxisLabel(metric, value) {
@@ -907,7 +919,8 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   // The hover date lives in the card (ChartHoverScope); a new range, metric
   // or clear drops it.
   const [selected, setSelected] = useState(null);
-  useEffect(() => setSelected(null), [range, metric, contentRevision]);
+  const [sessionMetric, setSessionMetric] = useState('power');
+  useEffect(() => setSelected(null), [range, metric, contentRevision, sessionMetric]);
   const expands = minimumHeight > 0;
   const history = state.session.history || [];
   const observedPeak = history.reduce((m, s) => Math.max(m, s.total), 0);
@@ -915,12 +928,14 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   const preference = state.prefs[chartPreferenceKey(product)] || 0;
   const periods = digest.periods;
   const reference = range === 'session' ? 0 : chartReferenceValue(metric, periods);
+  const sessionUnit = SESSION_METRIC_UNIT[sessionMetric];
 
   let chart;
   if (range === 'session' && history.length > 1) {
     chart = html`<${LivePowerChart}
       history=${history}
       ports=${digest.ports}
+      metric=${sessionMetric}
       axisMaximum=${effectiveChartMaximum(preference, product, observedPeak)}
       expands=${expands}
       selected=${selected}
@@ -947,12 +962,16 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   let inspector = null;
   if (range === 'session') {
     const sample = (selected != null && nearestSample(history, selected)) || history[history.length - 1];
+    const sampleValue = sampleMetricValue(sample, sessionMetric, 0);
     inspector = html`<div class="energy__inspector-live">
       <div class="energy__live-legend" style=${{ maxWidth: digest.ports.length > 3 ? '360px' : '240px' }}>
-        ${legendDot('总输出', 'var(--c-accent)', true)} ${digest.ports.map((p) => legendDot(p.label, portColor(p.slot), false))}
+        ${sessionMetric === 'power'
+          ? legendDot('总输出', 'var(--c-accent)', true)
+          : null}
+        ${digest.ports.map((p) => legendDot(p.label, portColor(p.slot), false))}
       </div>
       ${sample
-        ? html`<span class="num energy__live-sample">${tf('%@ · %.1f W', fmtDate(sample.t, F.hms), sample.total)}</span>`
+        ? html`<span class="num energy__live-sample">${tf('%@ · %.5f %@', fmtDate(sample.t, F.hms), sampleMetricValue(sample, sessionMetric, 0), sessionUnit)}</span>`
         : null}
     </div>`;
   } else {
@@ -970,6 +989,11 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
     }
   }
 
+  // Per-port real-time V/I/P readout (session only, 5 decimal precision).
+  const portReadout = range === 'session' && state.session.telemetry
+    ? html`<${PortRealtimeReadout} state=${state} ports=${digest.ports} />`
+    : null;
+
   return html`<${SlateCard} padding=${S.xl} class="energy__trend">
     <div class="energy__trend-body" style=${{ minHeight: `${Math.max(0, minimumHeight - 2 * S.xl - 2)}px` }}>
       <div class="energy__card-head">
@@ -984,7 +1008,18 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
             : null}
         </div>
         ${range === 'session'
-          ? html`<${PowerChartScaleMenu} product=${product} preference=${preference} observedPeak=${observedPeak} />`
+          ? html`<div class="energy__session-controls">
+              <${Segmented}
+                class="energy__metric-picker"
+                label=${t('切换指标')}
+                value=${sessionMetric}
+                segments=${SESSION_METRICS.map((m) => ({ value: m, title: t(SESSION_METRIC_TITLE[m]) }))}
+                onChange=${setSessionMetric}
+              />
+              ${sessionMetric === 'power'
+                ? html`<${PowerChartScaleMenu} product=${product} preference=${preference} observedPeak=${observedPeak} />`
+                : null}
+            </div>`
           : html`<${Segmented}
               class="energy__metric-picker"
               label=${t('趋势图指标')}
@@ -994,6 +1029,7 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
             />`}
       </div>
       ${chart} ${inspector}
+      ${portReadout}
     </div>
   <//>`;
 }
@@ -1136,24 +1172,101 @@ function HoverBubble({ anchor, plot, headline, caption }) {
   </div>`;
 }
 
-function LivePowerChart({ history, ports, axisMaximum, expands, selected, onSelect }) {
+/** PortRealtimeReadout: per-port live voltage, current and power (V×I, 5 dp). */
+function PortRealtimeReadout({ state, ports }) {
+  const telemetry = state.session.telemetry;
+  if (!telemetry) return null;
+  const total = state.session.history?.length
+    ? state.session.history[state.session.history.length - 1].total
+    : 0;
+  const totalCurrent = telemetry.ports.reduce(
+    (sum, p) => sum + (p.statusCode !== 0 ? p.current : 0),
+    0,
+  );
+  return html`<div class="energy__port-readout">
+    <div class="energy__port-readout-head">
+      <span class="t-heading c-primary">${t('各端口实时读数')}</span>
+      <span class="t-micro c-tertiary">${t('功率 = 电压 × 电流')}</span>
+    </div>
+    <div class="energy__port-readout-rows">
+      ${ports.map((p) => {
+        const port = telemetry.ports.find((tp) => tp.port === p.label);
+        const readings = port && port.statusCode !== 0 && (port.voltage > 0 || port.current > 0);
+        const v = readings ? port.voltage : null;
+        const i = readings ? port.current : null;
+        const computedPower = v != null && i != null ? v * i : null;
+        return html`<div class=${cx('energy__port-readout-row', state.session.isStale && 'is-stale')}>
+          <span class="energy__port-readout-label">
+            <span class="energy__port-dot" style=${{ background: portColor(p.slot) }}></span>
+            ${p.label}
+          </span>
+          <span class="energy__port-readout-metrics">
+            <span class="energy__port-metric">
+              <span class="t-micro c-tertiary">${t('电压')}</span>
+              <span class="num">${v != null ? tf('%.5f', v) : '—'}</span>
+              <span class="t-micro c-tertiary">V</span>
+            </span>
+            <span class="energy__port-metric">
+              <span class="t-micro c-tertiary">${t('电流')}</span>
+              <span class="num">${i != null ? tf('%.5f', i) : '—'}</span>
+              <span class="t-micro c-tertiary">A</span>
+            </span>
+            <span class="energy__port-metric is-emphasis">
+              <span class="t-micro c-tertiary">${t('功率')}</span>
+              <span class="num">${computedPower != null ? tf('%.5f', computedPower) : '—'}</span>
+              <span class="t-micro c-tertiary">W</span>
+            </span>
+          </span>
+        </div>`;
+      })}
+      <div class="energy__port-readout-row energy__port-readout-row--total">
+        <span class="energy__port-readout-label">${t('总输出')}</span>
+        <span class="energy__port-readout-metrics">
+          <span class="energy__port-metric">
+            <span class="t-micro c-tertiary">${t('电流')}</span>
+            <span class="num">${tf('%.5f', totalCurrent)}</span>
+            <span class="t-micro c-tertiary">A</span>
+          </span>
+          <span class="energy__port-metric is-emphasis">
+            <span class="t-micro c-tertiary">${t('功率')}</span>
+            <span class="num">${tf('%.5f', total)}</span>
+            <span class="t-micro c-tertiary">W</span>
+          </span>
+        </span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function LivePowerChart({ history, ports, metric, axisMaximum, expands, selected, onSelect }) {
   const [ref, size] = useSize();
-  const ceiling = powerChartCeiling(axisMaximum);
-  const axis = chartAxisValues(axisMaximum);
-  const yLabels = axis.map((w) => `${w} W`);
+  const unit = SESSION_METRIC_UNIT[metric] || 'W';
+  // For power, use the existing power chart ceiling/axis; for V/I use nice ticks.
+  const ceiling = metric === 'power' ? powerChartCeiling(axisMaximum) : niceTicks(axisMaximum || 1, 4).slice(-1)[0] || 1;
+  const axis = metric === 'power' ? chartAxisValues(axisMaximum) : niceTicks(ceiling, 4);
+  const yLabels = axis.map((v) => `${v} ${unit}`);
   const plot = plotFrame(size, yLabels);
   const lo = history[0].t;
   const hi = Math.max(history[history.length - 1].t, lo + 1);
   const xOf = (ms) => plot.x + ((ms - lo) / (hi - lo)) * plot.w;
-  const yOf = (w) => plot.y + plot.h - (Math.max(0, w) / ceiling) * plot.h;
-  const totalPoints = history.map((s) => [xOf(s.t), yOf(s.total)]);
+  const yOf = (v) => plot.y + plot.h - (Math.max(0, v) / ceiling) * plot.h;
+
+  // Total line only for power; per-port lines for all metrics.
+  const totalPoints = metric === 'power' ? history.map((s) => [xOf(s.t), yOf(s.total)]) : [];
   const totalPath = monotonePath(totalPoints);
   const base = plot.y + plot.h;
-  const area = totalPath
+  const area = metric === 'power' && totalPath
     ? `${totalPath}L${totalPoints[totalPoints.length - 1][0]},${base}L${totalPoints[0][0]},${base}Z`
     : '';
+
   const ticks = greedyLabels(timeTicks(lo, hi, 5), xOf, (ms) => fmtDate(ms, F.hms2), plot);
   const hovered = selected != null ? nearestSample(history, selected) : null;
+  // Hover value depends on metric: total for power, port 0 for V/I.
+  const hoverValue = hovered
+    ? metric === 'power'
+      ? hovered.total
+      : sampleMetricValue(hovered, metric, 0)
+    : 0;
 
   const move = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -1173,22 +1286,28 @@ function LivePowerChart({ history, ports, axisMaximum, expands, selected, onSele
   >
     ${size.width > 0
       ? html`<svg width=${size.width} height=${size.height} aria-hidden="true">
-          <defs>
+          ${metric === 'power' ? html`<defs>
             <linearGradient id="energy-live-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stop-color="var(--c-accent)" stop-opacity="0.26" />
               <stop offset="1" stop-color="var(--c-accent)" stop-opacity="0.01" />
             </linearGradient>
-          </defs>
+          </defs>` : null}
           <rect x=${plot.x} y=${plot.y} width=${plot.w} height=${plot.h} rx="6" class="energy__plot-bg" />
           ${ticks.map((tk) => html`<line x1=${tk.x} x2=${tk.x} y1=${plot.y} y2=${base} class="energy__grid-x" />`)}
           ${axis.map(
-            (w) => html`<line x1=${plot.x} x2=${plot.x + plot.w} y1=${yOf(w)} y2=${yOf(w)} class="energy__grid-y-strong" />
-              <text x=${plot.x - 6} y=${yOf(w)} class="energy__axis-label" text-anchor="end" dominant-baseline="middle">${w} W</text>`,
+            (v) => html`<line x1=${plot.x} x2=${plot.x + plot.w} y1=${yOf(v)} y2=${yOf(v)} class="energy__grid-y-strong" />
+              <text x=${plot.x - 6} y=${yOf(v)} class="energy__axis-label" text-anchor="end" dominant-baseline="middle">${v} ${unit}</text>`,
           )}
-          <path d=${area} fill="url(#energy-live-fill)" />
+          ${metric === 'power' ? html`<path d=${area} fill="url(#energy-live-fill)" />` : null}
           ${ports.map(({ slot: i }) => {
-            if (!history.some((s) => s.perPort && i < s.perPort.length)) return null;
-            const d = monotonePath(history.map((s) => [xOf(s.t), yOf(s.perPort?.[i] ?? 0)]));
+            // For power use perPort; for V/I use perPortVoltage/perPortCurrent.
+            const hasData = history.some((s) => {
+              if (metric === 'power') return s.perPort && i < s.perPort.length;
+              if (metric === 'voltage') return s.perPortVoltage && i < s.perPortVoltage.length;
+              return s.perPortCurrent && i < s.perPortCurrent.length;
+            });
+            if (!hasData) return null;
+            const d = monotonePath(history.map((s) => [xOf(s.t), yOf(sampleMetricValue(s, metric, i))]));
             return html`<path
               d=${d}
               fill="none"
@@ -1199,7 +1318,7 @@ function LivePowerChart({ history, ports, axisMaximum, expands, selected, onSele
               stroke-dasharray=${i === 0 ? undefined : `${3 + i} ${2 + i}`}
             />`;
           })}
-          <path d=${totalPath} fill="none" stroke="var(--c-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          ${metric === 'power' ? html`<path d=${totalPath} fill="none" stroke="var(--c-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />` : null}
           ${ticks.map(
             (tk) => html`<text x=${tk.x} y=${base + 13} class="energy__axis-label" text-anchor="middle">${tk.text}</text>`,
           )}
@@ -1211,15 +1330,15 @@ function LivePowerChart({ history, ports, axisMaximum, expands, selected, onSele
                   y2=${base}
                   class="energy__crosshair"
                 />
-                <circle cx=${xOf(hovered.t)} cy=${yOf(hovered.total)} r="3.5" fill="var(--c-accent)" />`
+                <circle cx=${xOf(hovered.t)} cy=${yOf(hoverValue)} r="3.5" fill="var(--c-accent)" />`
             : null}
         </svg>`
       : null}
     ${hovered && size.width > 0
       ? html`<${HoverBubble}
-          anchor=${{ x: xOf(hovered.t), y: yOf(hovered.total) }}
+          anchor=${{ x: xOf(hovered.t), y: yOf(hoverValue) }}
           plot=${plot}
-          headline=${tf('%.1f W', hovered.total)}
+          headline=${tf('%.5f %@', hoverValue, unit)}
           caption=${fmtDate(hovered.t, F.hms)}
         />`
       : null}
