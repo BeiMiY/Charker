@@ -423,7 +423,7 @@ function makeLoadBands(range, periods, history, rated) {
   if (range === 'session' && history.length > 1) {
     for (let i = 1; i < history.length; i++) {
       const elapsed = (history[i].t - history[i - 1].t) / 1000;
-      if (elapsed > 0 && elapsed < 120) source.push([(history[i - 1].total + history[i].total) / 2, elapsed]);
+      if (elapsed > 0 && elapsed < 120) source.push([(sampleCalcTotal(history[i - 1]) + sampleCalcTotal(history[i])) / 2, elapsed]);
     }
   } else {
     source = periods.map((p) => [p.averageWatts, p.activeSeconds]);

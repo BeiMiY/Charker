@@ -17,7 +17,7 @@ function useTrayPreview(state) {
   const s = state.session;
   const total =
     s.phase === 'polling' && s.telemetry
-      ? (s.telemetry.ports || []).reduce((sum, p) => sum + (p.statusCode ? p.power : 0), 0)
+      ? (s.telemetry.ports || []).reduce((sum, p) => sum + (p.statusCode ? p.voltage * p.current : 0), 0)
       : -1;
   // Refresh when the readout changes in a way the tooltip shows.
   const key = [

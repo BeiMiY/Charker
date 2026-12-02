@@ -321,7 +321,7 @@ function ProductStage({ state, height }) {
   const width = height * 0.91;
   const lights = ['C1', 'C2', 'C3'].map((port) => {
     const p = telemetryPort(state, port);
-    return { lit: active && isDelivering(p), watts: p && isOn(p) ? p.power : 0 };
+    return { lit: active && isDelivering(p), watts: p && isOn(p) ? p.voltage * p.current : 0 };
   });
   const lit = lights.map((l, i) => (l.lit ? `C${i + 1}` : null)).filter(Boolean);
   const summary = !active

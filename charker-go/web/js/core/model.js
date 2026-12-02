@@ -206,7 +206,7 @@ export function telemetryPort(state, port) {
 export function totalPower(session) {
   const ports = session.telemetry?.ports;
   if (!ports) return null;
-  return ports.reduce((sum, p) => sum + (p.statusCode !== 0 ? p.power : 0), 0);
+  return ports.reduce((sum, p) => sum + (p.statusCode !== 0 ? p.voltage * p.current : 0), 0);
 }
 
 export const isOn = (p) => !!p && p.statusCode !== 0;
@@ -237,11 +237,12 @@ export function isStandby(p, graceUntil = 0) {
 
 export function cableIsBottleneck(p) {
   if (!isDelivering(p)) return false;
+  var calcPower = p.voltage * p.current;
   switch (cableCode(p)) {
     case 0:
-      return p.power > 55;
+      return calcPower > 55;
     case 1:
-      return p.power > 92;
+      return calcPower > 92;
     default:
       return false;
   }
@@ -362,6 +363,18 @@ export function connectedDeviceHelp(p) {
 
 // ---- Session stats ------------------------------------------------------------------
 
+/** Computed total power from a history sample (sum of V×I per port). */
+function calcTotal(sample) {
+  var v = sample.perPortVoltage;
+  var i = sample.perPortCurrent;
+  if (v && i && v.length) {
+    var total = 0;
+    for (var k = 0; k < v.length; k++) total += v[k] * i[k];
+    return total;
+  }
+  return sample.total;
+}
+
 /** AppModel.sessionStats, from the rolling history. */
 export function sessionStats(session) {
   const history = session.history || [];
@@ -370,11 +383,12 @@ export function sessionStats(session) {
   let sum = 0;
   let energyWs = 0;
   history.forEach((s, i) => {
-    peak = Math.max(peak, s.total);
-    sum += s.total;
+    var val = calcTotal(s);
+    peak = Math.max(peak, val);
+    sum += val;
     if (i > 0) {
       const dt = (s.t - history[i - 1].t) / 1000;
-      if (dt > 0 && dt < 120) energyWs += (dt * (s.total + history[i - 1].total)) / 2;
+      if (dt > 0 && dt < 120) energyWs += (dt * (val + calcTotal(history[i - 1]))) / 2;
     }
   });
   return {

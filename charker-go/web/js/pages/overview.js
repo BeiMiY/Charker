@@ -556,7 +556,7 @@ function DigitalTwin({ state, height, highlightedPort, selectedPort, onPortTap, 
         const capability =
           code === 0 ? '60 W' : code === 1 ? '100 W' : code === 2 ? '240 W EPR' : code != null && code !== 3 ? t('未知规格') : null;
         return {
-          watts: p && portIsOn(p) ? p.power : 0,
+          watts: p && portIsOn(p) ? p.voltage * p.current : 0,
           lit: active && portIsDelivering(p),
           attached: active && p ? isCableAttached(p) : null,
           capability,
@@ -682,7 +682,7 @@ function PowerChart({ history, selectedPort, scalePreference }) {
     ro.observe(wrap.current);
     return () => ro.disconnect();
   }, []);
-  const peak = history.reduce((m, s) => Math.max(m, s.total), 0);
+  const peak = history.reduce((m, s) => Math.max(m, calcTotal(s)), 0);
   const axisMax = effectiveChartMaximum(scalePreference, peak);
   const ceiling = chartCeiling(axisMax);
   const axis = chartAxisValues(axisMax);
@@ -1072,7 +1072,7 @@ function A2687Dashboard({ state }) {
 
   const charging = telemetry ? telemetry.ports.filter((p) => portIsDelivering(p)).length : 0;
   const connected = telemetry
-    ? telemetry.ports.filter((p) => isCableAttached(p) === true || (portIsOn(p) && p.power > RAIL_SEGMENT_FLOOR)).length
+    ? telemetry.ports.filter((p) => isCableAttached(p) === true || (portIsOn(p) && p.voltage * p.current > RAIL_SEGMENT_FLOOR)).length
     : 0;
   const summaryText =
     connected > charging

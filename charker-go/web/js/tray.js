@@ -61,6 +61,18 @@ function monotonePath(points) {
   return d;
 }
 
+/** Computed total power from a history sample (sum of V×I per port). */
+function calcTotal(sample) {
+  var v = sample.perPortVoltage;
+  var i = sample.perPortCurrent;
+  if (v && i && v.length) {
+    var total = 0;
+    for (var k = 0; k < v.length; k++) total += v[k] * i[k];
+    return total;
+  }
+  return sample.total;
+}
+
 /** The last few minutes at a glance: the dashboard's curve, no axes. */
 function Sparkline({ history, stale, ratedWatts }) {
   if (history.length <= 8) return null;
@@ -72,7 +84,7 @@ function Sparkline({ history, stale, ratedWatts }) {
   const ceiling = ratedWatts * 1.05;
   const points = samples.map((s) => [
     ((s.t - t0) / span) * width,
-    height - (Math.max(0, Math.min(ceiling, s.total)) / ceiling) * height,
+    height - (Math.max(0, Math.min(ceiling, calcTotal(s))) / ceiling) * height,
   ]);
   const line = monotonePath(points);
   const area = `${line}L${width},${height}L0,${height}Z`;
@@ -97,7 +109,7 @@ function Sparkline({ history, stale, ratedWatts }) {
 function PortStrip({ port, telemetry, nickname, labelWidth, railWidth }) {
   const [hovering, setHovering] = useState(false);
   const delivering = isDelivering(telemetry);
-  const watts = isOn(telemetry) ? telemetry.power : 0;
+  const watts = isOn(telemetry) ? telemetry.voltage * telemetry.current : 0;
   const readings = hasReadings(telemetry);
   let detail;
   if (!telemetry) detail = t('无数据');
@@ -144,7 +156,7 @@ function a2345View(state) {
 function A2345PortStrip({ port, telemetry, ceiling, stale }) {
   const [hovering, setHovering] = useState(false);
   const delivering = !stale && isDelivering(telemetry);
-  const watts = isOn(telemetry) ? telemetry.power : 0;
+  const watts = isOn(telemetry) ? telemetry.voltage * telemetry.current : 0;
   const readings = hasReadings(telemetry);
   let detail;
   if (!telemetry) detail = t('无数据');
