@@ -65,19 +65,27 @@ const productPorts = (labels) =>
 
 // PowerChartScale.options(for:) and the preference key per product.
 const CHART_OPTIONS = { a2687: [50, 100, 160], a2345: [50, 100, 150, 200, 250] };
+const VOLTAGE_OPTIONS = [5, 12, 20, 24];
+const CURRENT_OPTIONS = [1, 3, 5];
 const chartOptions = (product) => CHART_OPTIONS[product] || CHART_OPTIONS.a2687;
-const chartPreferenceKey = (product) => (product === 'A2345' ? 'a2345PowerChartMaximum' : 'a2687PowerChartMaximum');
+const metricOptions = (metric) => metric === 'power' ? chartOptions(null) : metric === 'voltage' ? VOLTAGE_OPTIONS : CURRENT_OPTIONS;
+const chartPreferenceKey = (product, metric) => {
+  const prefix = product === 'A2345' ? 'a2345' : 'a2687';
+  const suffix = metric === 'power' ? 'PowerChartMaximum' : metric === 'voltage' ? 'VoltageChartMaximum' : 'CurrentChartMaximum';
+  return prefix + suffix;
+};
 
-/** PowerChartScale.effectiveMaximum. */
-function effectiveChartMaximum(preference, product, observedPeak) {
-  const choices = chartOptions(product);
+/** Effective chart maximum for any metric (power/voltage/current). */
+function effectiveChartMax(preference, metric, observedPeak) {
+  const choices = metricOptions(metric);
   const normalized = preference === 0 || choices.includes(preference) ? preference : 0;
   const peak = Number.isFinite(observedPeak) ? Math.max(0, observedPeak) : 0;
   const target = normalized === 0 ? peak * 1.15 : peak;
   const required = Math.max(normalized === 0 ? choices[0] : normalized, target);
   const choice = choices.find((c) => c >= required);
   if (choice) return choice;
-  return Math.max(Math.ceil(required / 50) * 50, choices[choices.length - 1]);
+  const mag = 10 ** Math.floor(Math.log10(required));
+  return Math.max(Math.ceil(required / mag) * mag, choices[choices.length - 1]);
 }
 
 const CROSSHAIR = { width: 1, dash: '3 3', opacity: 0.72, gap: 12 };
@@ -930,9 +938,11 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   useEffect(() => setSelected(null), [range, metric, contentRevision, sessionMetric, selectedPort]);
   const expands = minimumHeight > 0;
   const history = state.session.history || [];
-  const observedPeak = history.reduce((m, s) => Math.max(m, s.total), 0);
+  const observedPeak = history.reduce((m, s) => Math.max(m, sampleCalcTotal(s)), 0);
   const product = digest.product;
-  const preference = state.prefs[chartPreferenceKey(product)] || 0;
+  var sessionKey = chartPreferenceKey(product, sessionMetric);
+  var sessionPreference = state.prefs[sessionKey] || 0;
+  var sessionEffective = effectiveChartMax(sessionPreference, sessionMetric, observedPeak);
   const periods = digest.periods;
   const reference = range === 'session' ? 0 : chartReferenceValue(metric, periods);
   const sessionUnit = SESSION_METRIC_UNIT[sessionMetric];
@@ -944,7 +954,7 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
       ports=${digest.ports}
       metric=${sessionMetric}
       selectedPort=${selectedPort}
-      axisMaximum=${effectiveChartMaximum(preference, product, observedPeak)}
+      axisMaximum=${sessionEffective}
       expands=${expands}
       selected=${selected}
       onSelect=${setSelected}
@@ -1036,9 +1046,7 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
                 segments=${[{ value: '__all__', title: t('总输出') }].concat(digest.ports.map(function(p) { return { value: String(p.slot), title: p.label }; }))}
                 onChange=${function(v) { setSelectedPort(v === '__all__' ? null : Number(v)); }}
               />
-              ${sessionMetric === 'power'
-                ? html`<${PowerChartScaleMenu} product=${product} preference=${preference} observedPeak=${observedPeak} />`
-                : null}
+              <${SessionScaleMenu} metric=${sessionMetric} product=${product} preference=${sessionPreference} observedPeak=${observedPeak} />
             </div>`
           : html`<${Segmented}
               class="energy__metric-picker"
@@ -1081,16 +1089,38 @@ const nearestPeriod = (periods, at) =>
     null,
   );
 
-/** PowerChartScaleMenu: the label always names the range being drawn. */
-function PowerChartScaleMenu({ product, preference, observedPeak }) {
-  const effective = effectiveChartMaximum(preference, product, observedPeak);
-  const options = chartOptions(product);
-  const key = chartPreferenceKey(product);
-  // promoteManualRangeIfNeeded
-  useEffect(() => {
+/** SessionScaleMenu: auto-scale + manual options for power/voltage/current. */
+function SessionScaleMenu({ metric, product, preference, observedPeak }) {
+  var unit = SESSION_METRIC_UNIT[metric] || 'W';
+  var options = metricOptions(metric);
+  var key = chartPreferenceKey(product, metric);
+  var effective = effectiveChartMax(preference, metric, observedPeak);
+  useEffect(function() {
     if (preference !== 0 && effective > preference && options.includes(effective)) {
-      setPrefs({ [key]: effective }).catch(() => {});
+      setPrefs({ [key]: effective }).catch(function() {});
     }
+  }, [preference, effective, key]);
+  var title = preference === 0 ? tf('自动 · %d %@', effective, unit) : tf('%d %@', effective, unit);
+  var choose = function(v) { v !== preference && setPrefs({ [key]: v }).catch(function() {}); };
+  return html`<button
+    class="btn energy__scale"
+    title=${t('设置纵轴量程；读数超过手动上限时会自动提高量程')}
+    aria-label=${t('量程')}
+    aria-description=${title}
+    onClick=${(e) =>
+      openMenu(
+        e.currentTarget,
+        [
+          { title: t('自动量程'), checked: preference === 0, action: function() { choose(0); } },
+          { separator: true },
+        ].concat(options.map(function(m) {
+          return { title: tf('%d %@', m, unit), checked: preference === m, action: function() { choose(m); } };
+        })),
+        { align: 'end' },
+      )}
+  >
+    <${Icon} name="arrow.up.and.down" /><span>${title}</span></button>`;
+}
   }, [preference, effective, key]);
   const title = preference === 0 ? tf('自动 · %d W', effective) : tf('%d W', effective);
   const choose = (v) => v !== preference && setPrefs({ [key]: v }).catch(() => {});
@@ -1403,7 +1433,7 @@ function EnergyChart({ range, metric, digest, prefs, expands, selected, onSelect
     metric === 'energy'
       ? quantizedCeiling(Math.max(0, ...values))
       : powerChartCeiling(
-          effectiveChartMaximum(prefs[chartPreferenceKey(digest.product)] || 0, digest.product, Math.max(0, ...values)),
+          effectiveChartMax(prefs[chartPreferenceKey(digest.product, 'power')] || 0, 'power', Math.max(0, ...values)),
         );
   const yTicks = niceTicks(ceiling, 7).filter((v) => v <= ceiling + 1e-9);
   const yLabels = yTicks.map((v) => metricAxisLabel(metric, v));

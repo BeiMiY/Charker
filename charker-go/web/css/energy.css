@@ -803,9 +803,12 @@
   align-items: center;
   gap: var(--s-m);
   flex-wrap: wrap;
+  flex: none;
+  height: 32px;
 }
 .energy__port-picker {
   flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* ---- Per-port real-time readout ---------------------------------------- */
