@@ -64,16 +64,33 @@ const productPorts = (labels) =>
   (labels?.length ? labels : DEFAULT_PORTS).map((label) => ({ label, slot: PORT_SLOTS.indexOf(label) }));
 
 // PowerChartScale.options(for:) and the preference key per product.
-const CHART_OPTIONS = { a2687: [50, 100, 160], a2345: [50, 100, 150, 200, 250] };
-const VOLTAGE_OPTIONS = [5, 12, 20, 24];
-const CURRENT_OPTIONS = [1, 3, 5];
-const chartOptions = (product) => CHART_OPTIONS[product] || CHART_OPTIONS.a2687;
-const metricOptions = (metric) => metric === 'power' ? chartOptions(null) : metric === 'voltage' ? VOLTAGE_OPTIONS : CURRENT_OPTIONS;
+const CHART_OPTIONS = [50, 100, 150, 200, 250];
+const VOLTAGE_OPTIONS = [5, 15, 20, 25, 30];
+const CURRENT_OPTIONS = [1, 3, 5, 10, 20, 50];
+const metricOptions = (metric) => metric === 'power' ? CHART_OPTIONS : metric === 'voltage' ? VOLTAGE_OPTIONS : CURRENT_OPTIONS;
 const chartPreferenceKey = (product, metric) => {
   const prefix = product === 'A2345' ? 'a2345' : 'a2687';
   const suffix = metric === 'power' ? 'PowerChartMaximum' : metric === 'voltage' ? 'VoltageChartMaximum' : 'CurrentChartMaximum';
   return prefix + suffix;
 };
+
+/** Observed peak for a metric: max of per-port values across history. */
+function observedPeakFor(history, metric) {
+  var peak = 0;
+  for (var i = 0; i < history.length; i++) {
+    var s = history[i];
+    if (metric === 'power') {
+      peak = Math.max(peak, sampleCalcTotal(s));
+    } else if (metric === 'voltage') {
+      var v = s.perPortVoltage;
+      if (v) for (var k = 0; k < v.length; k++) peak = Math.max(peak, v[k] || 0);
+    } else {
+      var c = s.perPortCurrent;
+      if (c) for (var k = 0; k < c.length; k++) peak = Math.max(peak, c[k] || 0);
+    }
+  }
+  return peak;
+}
 
 /** Effective chart maximum for any metric (power/voltage/current). */
 function effectiveChartMax(preference, metric, observedPeak) {
@@ -938,7 +955,7 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   useEffect(() => setSelected(null), [range, metric, contentRevision, sessionMetric, selectedPort]);
   const expands = minimumHeight > 0;
   const history = state.session.history || [];
-  const observedPeak = history.reduce((m, s) => Math.max(m, sampleCalcTotal(s)), 0);
+  var observedPeak = observedPeakFor(history, sessionMetric);
   const product = digest.product;
   var sessionKey = chartPreferenceKey(product, sessionMetric);
   var sessionPreference = state.prefs[sessionKey] || 0;
