@@ -94,14 +94,15 @@ function observedPeakFor(history, metric) {
 
 /** Effective chart maximum for any metric (power/voltage/current). */
 function effectiveChartMax(preference, metric, observedPeak) {
-  const choices = metricOptions(metric);
-  const normalized = preference === 0 || choices.includes(preference) ? preference : 0;
-  const peak = Number.isFinite(observedPeak) ? Math.max(0, observedPeak) : 0;
-  const target = normalized === 0 ? peak * 1.15 : peak;
-  const required = Math.max(normalized === 0 ? choices[0] : normalized, target);
-  const choice = choices.find((c) => c >= required);
+  var choices = metricOptions(metric);
+  // Manual selection: return it directly, no auto override.
+  if (preference !== 0 && choices.includes(preference)) return preference;
+  // Auto mode: find smallest choice >= observed peak * 1.15.
+  var peak = Number.isFinite(observedPeak) ? Math.max(0, observedPeak) : 0;
+  var required = peak * 1.15;
+  var choice = choices.find(function(c) { return c >= required; });
   if (choice) return choice;
-  const mag = 10 ** Math.floor(Math.log10(required));
+  var mag = 10 ** Math.floor(Math.log10(required || 1));
   return Math.max(Math.ceil(required / mag) * mag, choices[choices.length - 1]);
 }
 
@@ -1282,7 +1283,7 @@ function LivePowerChart({ history, ports, metric, selectedPort, axisMaximum, exp
   var ref = _sz[0];
   var size = _sz[1];
   var unit = SESSION_METRIC_UNIT[metric] || 'W';
-  var ceiling = metric === 'power' ? powerChartCeiling(axisMaximum) : (niceTicks(axisMaximum || 1, 4).slice(-1)[0] || 1);
+  var ceiling = metric === 'power' ? powerChartCeiling(axisMaximum) : (axisMaximum || 1);
   var axis = metric === 'power' ? chartAxisValues(axisMaximum) : niceTicks(ceiling, 4);
   var yLabels = axis.map(function(v) { return v + ' ' + unit; });
   var plot = plotFrame(size, yLabels);
