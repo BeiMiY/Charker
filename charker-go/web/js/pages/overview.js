@@ -1,3 +1,4 @@
+// v0.6.5-calc-power-marker
 // 总览: DashboardView.swift with the inspector presentation of PortCard.swift,
 // DigitalTwinStage.swift around the three.js stage, the power timeline
 // (PowerChart + PowerCurveHoverLayer) and the stats row.
