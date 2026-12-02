@@ -343,6 +343,8 @@
 .energy__scale {
   flex: none;
   font-size: 10px;
+  min-width: 72px;
+  justify-content: center;
 }
 .energy__scale .ck-icon {
   font-size: 10px;
