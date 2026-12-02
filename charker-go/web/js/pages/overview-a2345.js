@@ -131,8 +131,9 @@ function cableLabel(code) {
   return t(['3A 线', '5A 线', 'EPR 线', '华为线', '小米线'][code] || '');
 }
 
-function fastChargeChipLabel(code) {
-  return code === 1 ? 'SCP' : t('澎湃秒充');
+function fastChargeChipLabel(code, power) {
+  var name = code === 1 ? 'SCP' : t('澎湃秒充');
+  return power != null ? name + ' ' + power + 'W' : name;
 }
 
 function fastChargeLabel(code) {
@@ -534,7 +535,7 @@ function PortRow({ state, snap, port, index, selected, onSelect }) {
         ${name ? html`<span class="t-micro c-tertiary a2345-port__name">${name}</span>` : null}
         ${value?.fastCharge != null
           ? html`<span class="a2345-port__chip"
-              ><${Chip} text=${fastChargeChipLabel(value.fastCharge)} tone=${freshDelivery ? 'accent' : 'neutral'}
+              ><${Chip} text=${fastChargeChipLabel(value.fastCharge, reads ? Math.round(value.power) : null)} tone=${freshDelivery ? 'accent' : 'neutral'}
             /></span>`
           : null}
       </div>
