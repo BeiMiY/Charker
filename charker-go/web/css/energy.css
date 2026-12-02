@@ -293,23 +293,7 @@
   flex-direction: column;
   gap: var(--s-l);
 }
-.energy__analytics.is-side {
-  flex-direction: row;
-  align-items: stretch;
-}
-.energy__trend-col {
-  flex: 1 1 auto;
-  min-width: 470px;
-  display: flex;
-  flex-direction: column;
-}
-.energy__trend-col > .energy__trend {
-  flex: 1;
-}
-.energy__side-col {
-  flex: none;
-  width: 258px;
-  align-self: flex-start;
+.energy__analytics-below {
   display: flex;
   flex-direction: column;
   gap: var(--s-l);
@@ -899,10 +883,3 @@
   color: var(--c-accent-text);
 }
 
-/* ---- Analytics layout: trend on its own row --------------------------- */
-
-.energy__analytics-below {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-l);
-}

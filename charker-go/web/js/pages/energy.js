@@ -908,25 +908,8 @@ function ElectricityRateSheet({ prefs, onClose }) {
 
 function Analytics(props) {
   const { layout } = props;
-  const side = useRef(null);
-  const [sideHeight, setSideHeight] = useState(0);
-  useLayoutEffect(() => {
-    const el = side.current;
-    if (!el) return undefined;
-    const ro = new ResizeObserver(() => setSideHeight(Math.ceil(el.getBoundingClientRect().height)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [layout.analyticsSide]);
 
-  if (layout.analyticsSide) {
-    return html`<div class="energy__analytics is-side">
-      <div class="energy__trend-col"><${TrendCard} ...${props} minimumHeight=${sideHeight} /></div>
-      <div class="energy__side-col" ref=${side}>
-        <${PortMixCard} ...${props} />
-        <${LoadProfileCard} ...${props} />
-      </div>
-    </div>`;
-  }
+  // Always stack: real-time trace on its own row, port mix and load profile below.
   return html`<div class="energy__analytics">
     <${TrendCard} ...${props} />
     <div class="energy__analytics-below">
