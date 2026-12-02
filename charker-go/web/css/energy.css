@@ -808,7 +808,6 @@
 }
 .energy__port-picker {
   flex: 0 1 auto;
-  min-width: 0;
 }
 
 /* ---- Per-port real-time readout ---------------------------------------- */

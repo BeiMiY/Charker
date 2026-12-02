@@ -1119,27 +1119,6 @@ function SessionScaleMenu({ metric, product, preference, observedPeak }) {
         { align: 'end' },
       )}
   >
-    <${Icon} name="arrow.up.and.down" /><span>${title}</span></button>`;
-}
-  }, [preference, effective, key]);
-  const title = preference === 0 ? tf('自动 · %d W', effective) : tf('%d W', effective);
-  const choose = (v) => v !== preference && setPrefs({ [key]: v }).catch(() => {});
-  return html`<button
-    class="btn energy__scale"
-    title=${t('设置功率图纵轴；读数超过手动上限时会自动提高量程')}
-    aria-label=${t('功率图量程')}
-    aria-description=${title}
-    onClick=${(e) =>
-      openMenu(
-        e.currentTarget,
-        [
-          { title: t('自动量程'), checked: preference === 0, action: () => choose(0) },
-          { separator: true },
-          ...options.map((m) => ({ title: tf('%d W', m), checked: preference === m, action: () => choose(m) })),
-        ],
-        { align: 'end' },
-      )}
-  >
     <${Icon} name="arrow.up.and.down" /><span>${title}</span>
   </button>`;
 }
