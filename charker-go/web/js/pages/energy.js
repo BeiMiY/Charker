@@ -1112,11 +1112,6 @@ function SessionScaleMenu({ metric, product, preference, observedPeak }) {
   var options = metricOptions(metric);
   var key = chartPreferenceKey(product, metric);
   var effective = effectiveChartMax(preference, metric, observedPeak);
-  useEffect(function() {
-    if (preference !== 0 && effective > preference && options.includes(effective)) {
-      setPrefs({ [key]: effective }).catch(function() {});
-    }
-  }, [preference, effective, key]);
   var title = preference === 0 ? tf('自动 · %d %@', effective, unit) : tf('%d %@', effective, unit);
   var choose = function(v) { v !== preference && setPrefs({ [key]: v }).catch(function() {}); };
   return html`<button
