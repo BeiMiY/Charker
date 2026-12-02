@@ -273,10 +273,10 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
   } else if (standby) statusText = t('待机');
   else statusText = t('未接入设备');
 
-  const powerText = readings ? tf('%.1f', watts) : PLACEHOLDER;
+  const powerText = readings ? tf('%.2f', telemetry.voltage * telemetry.current) : PLACEHOLDER;
   const voltageText = readings ? tf('%.2f', telemetry.voltage) : PLACEHOLDER;
   const currentText = readings ? tf('%.2f', telemetry.current) : PLACEHOLDER;
-  const calcPowerText = readings ? tf('%.5f', telemetry.voltage * telemetry.current) : PLACEHOLDER;
+  const calcPowerText = readings ? tf('%.2f', telemetry.voltage * telemetry.current) : PLACEHOLDER;
   const tint = !readings ? 'c-tertiary' : delivering ? 'c-primary' : 'c-secondary';
   const nickname = state.prefs.portNicknames?.[index] || '';
   const cable = cableChipText(telemetry);
