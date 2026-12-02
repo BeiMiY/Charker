@@ -373,11 +373,6 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
         onKeyDown=${(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
       <span class="port-row__spacer"></span>
-      ${cable
-        ? html`<${Chip} text=${cable} tone=${cableIsBottleneck(telemetry) ? 'warn' : 'neutral'} />`
-        : html`<span class="port-row__cable-placeholder" title=${t('线缆状态未知')} aria-label=${t('线缆状态未知')}
-            >${PLACEHOLDER}</span
-          >`}
       ${canSwitch
         ? html`<span class="port-row__controls">
             <button
@@ -409,6 +404,11 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
           <${Metric} value=${voltageText} unit="V" />
           <${Metric} value=${currentText} unit="A" />
           <${Metric} value=${calcPowerText} unit="W" />
+          ${cable
+            ? html`<${Chip} text=${cable} tone=${cableIsBottleneck(telemetry) ? 'warn' : 'neutral'} />`
+            : html`<span class="port-row__cable-placeholder" title=${t('线缆状态未知')} aria-label=${t('线缆状态未知')}
+                >${PLACEHOLDER}</span
+              >`}
         </span>
         <span class="t-micro c-tertiary">${statusText}</span>
       </span>
