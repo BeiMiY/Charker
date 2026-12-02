@@ -19,6 +19,7 @@ import { Chip, Icon, SlateCard, StateDot, cx } from './ui/components.js';
 
 const SECTIONS = [
   { id: 'dashboard', title: '总览', symbol: 'bolt.fill', module: './pages/overview.js' },
+  { id: 'realtimePower', title: '实时功率', symbol: 'activity', module: './pages/realtime-power.js' },
   { id: 'energy', title: '能耗记录', symbol: 'chart.bar.xaxis', module: './pages/energy.js' },
   {
     id: 'devices',

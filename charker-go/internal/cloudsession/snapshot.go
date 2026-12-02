@@ -285,6 +285,28 @@ func (r *reading) orderedPortPower() [6]float64 {
 	return out
 }
 
+// orderedPortVoltage / orderedPortCurrent mirror orderedPortPower for the
+// real-time power view's V/I/P curves; an off port counts as 0.
+func (r *reading) orderedPortVoltage() [6]float64 {
+	var out [6]float64
+	for _, p := range r.ports {
+		if p.status != 0 {
+			out[p.port] = p.voltage
+		}
+	}
+	return out
+}
+
+func (r *reading) orderedPortCurrent() [6]float64 {
+	var out [6]float64
+	for _, p := range r.ports {
+		if p.status != 0 {
+			out[p.port] = p.current
+		}
+	}
+	return out
+}
+
 func (r *reading) totalPower() float64 {
 	total := 0.0
 	for _, p := range r.ports {
