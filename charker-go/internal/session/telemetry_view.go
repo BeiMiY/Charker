@@ -64,11 +64,17 @@ type ChargerSettings struct {
 }
 
 // HistorySample is one telemetry sample: the total and each port's power
-// (C1..C3, an off port counted as 0), like PowerSample on macOS.
+// (C1..C3, an off port counted as 0), like PowerSample on macOS. The per-port
+// voltage and current are carried alongside for the real-time power view;
+// older archives and readers that only want power ignore them (omitempty).
 type HistorySample struct {
 	T       int64     `json:"t"`
 	Total   float64   `json:"total"`
 	PerPort []float64 `json:"perPort"`
+	// PerPortVoltage / PerPortCurrent mirror PerPort for voltage (V) and
+	// current (A); an off port counts as 0. nil when the source reported none.
+	PerPortVoltage []float64 `json:"perPortVoltage,omitempty"`
+	PerPortCurrent []float64 `json:"perPortCurrent,omitempty"`
 }
 
 func intPtr(v int) *int { return &v }
@@ -130,12 +136,16 @@ func telemetryView(t a2687.ChargerTelemetry, settings *a2687.DeviceSettings) *Te
 	return v
 }
 
-// historySample records one report like ChargerSession.recordHistory.
+// historySample records one report like ChargerSession.recordHistory. It
+// carries each port's power as before, plus the voltage and current the
+// real-time power view needs to draw V/I/P curves from the same rolling history.
 func historySample(t a2687.ChargerTelemetry, at time.Time) HistorySample {
-	s := HistorySample{T: at.UnixMilli(), PerPort: make([]float64, len(a2687.Ports))}
+	s := HistorySample{T: at.UnixMilli(), PerPort: make([]float64, len(a2687.Ports)), PerPortVoltage: make([]float64, len(a2687.Ports)), PerPortCurrent: make([]float64, len(a2687.Ports))}
 	for i, port := range a2687.Ports {
 		if p, ok := t.Port(port); ok && p.IsOn() {
 			s.PerPort[i] = p.Power
+			s.PerPortVoltage[i] = p.Voltage
+			s.PerPortCurrent[i] = p.Current
 		}
 	}
 	s.Total = t.TotalPower()

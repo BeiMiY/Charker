@@ -1182,13 +1182,21 @@ func (e *Engine) record(r *reading) {
 	st.reading = r
 	st.isStale = false
 	per := r.orderedPortPower()
+	volt := r.orderedPortVoltage()
+	cur := r.orderedPortCurrent()
 	total := r.totalPower()
-	st.history = append(st.history, session.HistorySample{T: r.receivedAt.UnixMilli(), Total: total, PerPort: per[:]})
+	st.history = append(st.history, session.HistorySample{T: r.receivedAt.UnixMilli(), Total: total, PerPort: per[:], PerPortVoltage: volt[:], PerPortCurrent: cur[:]})
 	if len(st.history) > historyCap {
 		st.history = append([]session.HistorySample(nil), st.history[len(st.history)-historyCap:]...)
 	}
 	if e.opts.OnSample != nil {
-		e.opts.OnSample(r.receivedAt, total, per)
+		var calcPer [6]float64
+		var calcTotal float64
+		for i := range cur {
+			calcPer[i] = volt[i] * cur[i]
+			calcTotal += calcPer[i]
+		}
+		e.opts.OnSample(r.receivedAt, calcTotal, calcPer)
 	}
 }
 

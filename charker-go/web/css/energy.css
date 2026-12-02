@@ -811,3 +811,98 @@
 .energy__rate-actions {
   gap: var(--s-m);
 }
+
+/* ---- Session controls ---------------------------------------------------- */
+
+.energy__session-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-m);
+  flex-wrap: wrap;
+}
+.energy__port-picker {
+  flex: 0 1 auto;
+}
+
+/* ---- Per-port real-time readout ---------------------------------------- */
+
+.energy__port-readout {
+  margin-top: var(--s-l);
+  border-top: 1px solid var(--c-stroke);
+  padding-top: var(--s-m);
+}
+.energy__port-readout-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-s);
+  margin-bottom: var(--s-s);
+}
+.energy__port-readout-rows {
+  display: flex;
+  flex-direction: column;
+}
+.energy__port-readout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-m);
+  padding: var(--s-s) 0;
+  border-top: 1px solid var(--c-stroke);
+}
+.energy__port-readout-row:first-child {
+  border-top: none;
+}
+.energy__port-readout-row.is-stale {
+  opacity: 0.55;
+}
+.energy__port-readout-row--total {
+  border-top: 1px solid var(--c-stroke-strong);
+  margin-top: var(--s-xs);
+  padding-top: var(--s-m);
+}
+.energy__port-readout-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-s);
+  font-weight: 600;
+  color: var(--c-text-primary);
+  flex: none;
+}
+.energy__port-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.energy__port-readout-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-m);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.energy__port-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 64px;
+}
+.energy__port-metric .num {
+  font-size: 16px;
+  line-height: 1.1;
+  color: var(--c-text-secondary);
+}
+.energy__port-metric.is-emphasis .num {
+  font-size: 18px;
+  color: var(--c-accent-text);
+}
+
+/* ---- Analytics layout: trend on its own row --------------------------- */
+
+.energy__analytics-below {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-l);
+}

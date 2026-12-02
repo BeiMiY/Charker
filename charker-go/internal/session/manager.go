@@ -1450,13 +1450,15 @@ func (l *loop) handleTelemetry(raw []byte) {
 	l.errStr = ""
 	if l.opts.OnSample != nil {
 		var per [6]float64
+		var calcTotal float64
 		for i, id := range l.opts.Product.PortIDs() {
 			idx := portIndex(id)
 			if idx >= 0 && i < len(r.Ports) {
-				per[idx] = r.Ports[i].Watts
+				per[idx] = r.Ports[i].Volts * r.Ports[i].Amps
+				calcTotal += per[idx]
 			}
 		}
-		l.opts.OnSample(now, r.TotalWatts, per)
+		l.opts.OnSample(now, calcTotal, per)
 	}
 	l.resolvePortReadbacks(&r)
 	l.publish()
