@@ -8,5 +8,6 @@
   "电压": "Voltage",
   "电流": "Current",
   "功率": "Power",
-  "总输出": "Total"
+  "总输出": "Total",
+  "选择端口": "Port"
 }

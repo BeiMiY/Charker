@@ -63,6 +63,18 @@ const RAIL_SEGMENT_FLOOR = 0.1;
 const INSTRUMENT_MIN_HEIGHT = 304;
 const TIMER_PRESETS = [3600, 7200, 10800];
 
+/** Computed total power from a history sample (sum of V×I per port). */
+function calcTotal(sample) {
+  const v = sample.perPortVoltage;
+  const i = sample.perPortCurrent;
+  if (v && i && v.length) {
+    let total = 0;
+    for (let k = 0; k < v.length; k++) total += v[k] * i[k];
+    return total;
+  }
+  return sample.total;
+}
+
 // Entrance plays once per app run (AppModel.dashboardHasEntered).
 let dashboardHasEntered = false;
 
@@ -264,6 +276,7 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
   const powerText = readings ? tf('%.1f', watts) : PLACEHOLDER;
   const voltageText = readings ? tf('%.2f', telemetry.voltage) : PLACEHOLDER;
   const currentText = readings ? tf('%.2f', telemetry.current) : PLACEHOLDER;
+  const calcPowerText = readings ? tf('%.5f', telemetry.voltage * telemetry.current) : PLACEHOLDER;
   const tint = !readings ? 'c-tertiary' : delivering ? 'c-primary' : 'c-secondary';
   const nickname = state.prefs.portNicknames?.[index] || '';
   const cable = cableChipText(telemetry);
@@ -395,6 +408,7 @@ function PortRow({ state, index, selected, onHover, onSelect }) {
         <span class="port-row__metrics">
           <${Metric} value=${voltageText} unit="V" />
           <${Metric} value=${currentText} unit="A" />
+          <${Metric} value=${calcPowerText} unit="W" />
         </span>
         <span class="t-micro c-tertiary">${statusText}</span>
       </span>
@@ -682,15 +696,16 @@ function PowerChart({ history, selectedPort, scalePreference }) {
   const xOf = (time) => plot.x + ((time - t0) / span) * plot.w;
   const yOf = (w) => plot.y + plot.h - (Math.min(w, ceiling) / ceiling) * plot.h;
 
-  const line = monotonePath(history.map((s) => [xOf(s.t), yOf(s.total)]));
+  const line = monotonePath(history.map((s) => [xOf(s.t), yOf(calcTotal(s))]));
   const area = line ? `${line}L${xOf(t1)},${plot.y + plot.h}L${xOf(t0)},${plot.y + plot.h}Z` : '';
   const portLine =
     selectedPort != null
       ? monotonePath(
-          history.filter((s) => selectedPort < (s.perPort?.length || 0)).map((s) => [xOf(s.t), yOf(s.perPort[selectedPort])]),
+          history.filter((s) => (s.perPortVoltage?.length || 0) > selectedPort).map((s) => [xOf(s.t), yOf(s.perPortVoltage[selectedPort] * s.perPortCurrent[selectedPort])]),
         )
       : '';
   const last = history[history.length - 1];
+  const lastVal = calcTotal(last);
   const divisions = Math.max(1, Math.round(plot.w / 16));
   const ticks = size.w ? timeTicks(t0, t1, shortSpan ? 3 : 4) : [];
 
@@ -725,7 +740,7 @@ function PowerChart({ history, selectedPort, scalePreference }) {
           <path d=${area} fill="url(#chart-area)" />
           <path d=${line} class="chart__line" />
           ${portLine ? html`<path d=${portLine} class="chart__port-line" />` : null}
-          ${last ? html`<circle cx=${xOf(last.t)} cy=${yOf(last.total)} r="3" class="chart__dot" />` : null}
+          ${last ? html`<circle cx=${xOf(last.t)} cy=${yOf(lastVal)} r="3" class="chart__dot" />` : null}
           <g class="chart__labels">
             ${axis.map(
               (v) =>
@@ -743,17 +758,17 @@ function PowerChart({ history, selectedPort, scalePreference }) {
                   x2=${xOf(hovered.t)}
                   y1=${plot.y}
                   y2=${plot.y + plot.h}
-                /><circle cx=${xOf(hovered.t)} cy=${yOf(hovered.total)} r="3.5" class="chart__dot" />`
+                /><circle cx=${xOf(hovered.t)} cy=${yOf(calcTotal(hovered))} r="3.5" class="chart__dot" />`
             : null}
         </svg>`
       : null}
     ${hovered
       ? html`<${ChartHoverBubble}
-          anchor=${{ x: xOf(hovered.t), y: yOf(hovered.total) }}
+          anchor=${{ x: xOf(hovered.t), y: yOf(calcTotal(hovered)) }}
           plot=${plot}
-          headline=${tf('%.1f W', hovered.total)}
-          detail=${selectedPort != null && selectedPort < (hovered.perPort?.length || 0)
-            ? tf('%@ · %.1f W', `C${selectedPort + 1}`, hovered.perPort[selectedPort])
+          headline=${tf('%.1f W', calcTotal(hovered))}
+          detail=${selectedPort != null && (hovered.perPortVoltage?.length || 0) > selectedPort
+            ? tf('%@ · %.1f W', `C${selectedPort + 1}`, hovered.perPortVoltage[selectedPort] * hovered.perPortCurrent[selectedPort])
             : null}
           caption=${clock(new Date(hovered.t))}
         />`
@@ -1039,14 +1054,16 @@ function A2687Dashboard({ state }) {
 
   const telemetry = s.telemetry;
   const stale = s.isStale;
-  const total = totalPower(s);
+  const total = telemetry
+    ? telemetry.ports.reduce((sum, p) => sum + (p.statusCode !== 0 ? p.voltage * p.current : 0), 0)
+    : null;
   const searching = telemetry == null && !isLive(s);
   const stats = useMemo(() => sessionStats(s), [s.history, s.connectedAtMs]);
 
   const segments = telemetry
     ? PORTS.map((label) => {
         const p = telemetry.ports.find((x) => x.port === label);
-        return p && portIsOn(p) ? p.power : 0;
+        return p && portIsOn(p) ? p.voltage * p.current : 0;
       })
     : null;
   const portSegments = segments && segments.some((v) => v > RAIL_SEGMENT_FLOOR) ? segments : null;
@@ -1064,7 +1081,7 @@ function A2687Dashboard({ state }) {
   const toggleSelection = (i) => setSelectedPort((cur) => (cur === i ? null : i));
   const sideBySide = contentWidth === 0 || Math.min(contentWidth, 1040) - 2 * 28 - 2 * 20 >= 276 + 12 + 284;
   const history = s.history || [];
-  const chartPeak = history.reduce((m, x) => Math.max(m, x.total), 0);
+  const chartPeak = history.reduce((m, x) => Math.max(m, calcTotal(x)), 0);
 
   let status = null;
   if (!(isLive(s) && !stale)) {

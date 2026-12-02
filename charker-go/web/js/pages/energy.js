@@ -252,12 +252,38 @@ function metricValue(metric, p) {
   return Number.isFinite(v) ? Math.max(0, v) : 0;
 }
 
-/** Pulls the chosen metric out of one history sample for the session chart. */
+/** Pulls the chosen metric out of one history sample for the session chart.
+ * Power uses the calculated value (voltage ￗ current), not the device-reported
+ * power, per the feature spec. */
 function sampleMetricValue(sample, metric, slot) {
-  if (metric === 'power') return sample.perPort?.[slot] ?? 0;
+  if (metric === 'power') {
+    const v = sample.perPortVoltage?.[slot];
+    const i = sample.perPortCurrent?.[slot];
+    return v != null && i != null ? v * i : (sample.perPort?.[slot] ?? 0);
+  }
   if (metric === 'voltage') return sample.perPortVoltage?.[slot] ?? 0;
   if (metric === 'current') return sample.perPortCurrent?.[slot] ?? 0;
   return 0;
+}
+
+/** Computed total power from a history sample (sum of V×I per port). */
+function sampleCalcTotal(sample) {
+  let total = 0;
+  const v = sample.perPortVoltage;
+  const i = sample.perPortCurrent;
+  if (v && i) {
+    for (let k = 0; k < v.length; k++) total += v[k] * i[k];
+  } else {
+    total = sample.total;
+  }
+  return total;
+}
+
+/** Length of the per-port array for the chosen metric in a history sample. */
+function samplePerPortLen(sample, metric) {
+  if (metric === 'power') return sample.perPort?.length || 0;
+  if (metric === 'voltage') return sample.perPortVoltage?.length || 0;
+  return sample.perPortCurrent?.length || 0;
 }
 
 function metricAxisLabel(metric, value) {
@@ -904,14 +930,17 @@ function Analytics(props) {
       </div>
     </div>`;
   }
+  // TrendCard on its own row; PortMix + LoadProfile below.
   return html`<div class="energy__analytics">
     <${TrendCard} ...${props} />
-    ${layout.analyticsPair
+    <div class="energy__analytics-below">
+      ${layout.analyticsPair
       ? html`<div class="energy__pair">
           <${PortMixCard} ...${props} inline=${true} />
           <${LoadProfileCard} ...${props} />
         </div>`
       : html`<${PortMixCard} ...${props} /><${LoadProfileCard} ...${props} />`}
+    </div>
   </div>`;
 }
 
@@ -920,7 +949,8 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   // or clear drops it.
   const [selected, setSelected] = useState(null);
   const [sessionMetric, setSessionMetric] = useState('power');
-  useEffect(() => setSelected(null), [range, metric, contentRevision, sessionMetric]);
+  const [selectedPort, setSelectedPort] = useState(null); // null = total/all ports
+  useEffect(() => setSelected(null), [range, metric, contentRevision, sessionMetric, selectedPort]);
   const expands = minimumHeight > 0;
   const history = state.session.history || [];
   const observedPeak = history.reduce((m, s) => Math.max(m, s.total), 0);
@@ -936,6 +966,7 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
       history=${history}
       ports=${digest.ports}
       metric=${sessionMetric}
+      selectedPort=${selectedPort}
       axisMaximum=${effectiveChartMaximum(preference, product, observedPeak)}
       expands=${expands}
       selected=${selected}
@@ -962,16 +993,22 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
   let inspector = null;
   if (range === 'session') {
     const sample = (selected != null && nearestSample(history, selected)) || history[history.length - 1];
-    const sampleValue = sampleMetricValue(sample, sessionMetric, 0);
+    const displaySlot = selectedPort != null ? selectedPort : 0;
+    const sampleValue = sampleMetricValue(sample, sessionMetric, displaySlot);
+    const displayLabel = selectedPort != null
+      ? digest.ports.find((p) => p.slot === selectedPort)?.label || `C${selectedPort + 1}`
+      : t('总输出');
     inspector = html`<div class="energy__inspector-live">
       <div class="energy__live-legend" style=${{ maxWidth: digest.ports.length > 3 ? '360px' : '240px' }}>
-        ${sessionMetric === 'power'
+        ${sessionMetric === 'power' && selectedPort == null
           ? legendDot('总输出', 'var(--c-accent)', true)
           : null}
-        ${digest.ports.map((p) => legendDot(p.label, portColor(p.slot), false))}
+        ${selectedPort != null
+          ? legendDot(displayLabel, portColor(selectedPort), true)
+          : digest.ports.map((p) => legendDot(p.label, portColor(p.slot), false))}
       </div>
       ${sample
-        ? html`<span class="num energy__live-sample">${tf('%@ · %.5f %@', fmtDate(sample.t, F.hms), sampleMetricValue(sample, sessionMetric, 0), sessionUnit)}</span>`
+        ? html`<span class="num energy__live-sample">${tf('%@ · %.5f %@', fmtDate(sample.t, F.hms), sampleValue, sessionUnit)}</span>`
         : null}
     </div>`;
   } else {
@@ -1015,6 +1052,13 @@ function TrendCard({ state, range, metric, setMetric, digest, contentRevision, m
                 value=${sessionMetric}
                 segments=${SESSION_METRICS.map((m) => ({ value: m, title: t(SESSION_METRIC_TITLE[m]) }))}
                 onChange=${setSessionMetric}
+              />
+              <${Segmented}
+                class="energy__port-picker"
+                label=${t('选择端口')}
+                value=${selectedPort ?? '__all__'}
+                segments=${[{ value: '__all__', title: t('总输出') }, ...digest.ports.map((p) => ({ value: p.slot, title: p.label }))]}
+                onChange=${(v) => setSelectedPort(v === '__all__' ? null : v)}
               />
               ${sessionMetric === 'power'
                 ? html`<${PowerChartScaleMenu} product=${product} preference=${preference} observedPeak=${observedPeak} />`
@@ -1177,7 +1221,7 @@ function PortRealtimeReadout({ state, ports }) {
   const telemetry = state.session.telemetry;
   if (!telemetry) return null;
   const total = state.session.history?.length
-    ? state.session.history[state.session.history.length - 1].total
+    ? sampleCalcTotal(state.session.history[state.session.history.length - 1])
     : 0;
   const totalCurrent = telemetry.ports.reduce(
     (sum, p) => sum + (p.statusCode !== 0 ? p.current : 0),
@@ -1238,7 +1282,7 @@ function PortRealtimeReadout({ state, ports }) {
   </div>`;
 }
 
-function LivePowerChart({ history, ports, metric, axisMaximum, expands, selected, onSelect }) {
+function LivePowerChart({ history, ports, metric, selectedPort, axisMaximum, expands, selected, onSelect }) {
   const [ref, size] = useSize();
   const unit = SESSION_METRIC_UNIT[metric] || 'W';
   // For power, use the existing power chart ceiling/axis; for V/I use nice ticks.
@@ -1251,8 +1295,8 @@ function LivePowerChart({ history, ports, metric, axisMaximum, expands, selected
   const xOf = (ms) => plot.x + ((ms - lo) / (hi - lo)) * plot.w;
   const yOf = (v) => plot.y + plot.h - (Math.max(0, v) / ceiling) * plot.h;
 
-  // Total line only for power; per-port lines for all metrics.
-  const totalPoints = metric === 'power' ? history.map((s) => [xOf(s.t), yOf(s.total)]) : [];
+  // Total line uses calculated power (V×I sum); per-port lines use sampleMetricValue.
+  const totalPoints = metric === 'power' ? history.map((s) => [xOf(s.t), yOf(sampleCalcTotal(s))]) : [];
   const totalPath = monotonePath(totalPoints);
   const base = plot.y + plot.h;
   const area = metric === 'power' && totalPath
@@ -1261,11 +1305,13 @@ function LivePowerChart({ history, ports, metric, axisMaximum, expands, selected
 
   const ticks = greedyLabels(timeTicks(lo, hi, 5), xOf, (ms) => fmtDate(ms, F.hms2), plot);
   const hovered = selected != null ? nearestSample(history, selected) : null;
-  // Hover value depends on metric: total for power, port 0 for V/I.
+  // Hover value: selected port's metric, or total for power when no port selected.
   const hoverValue = hovered
-    ? metric === 'power'
-      ? hovered.total
-      : sampleMetricValue(hovered, metric, 0)
+    ? selectedPort != null
+      ? sampleMetricValue(hovered, metric, selectedPort)
+      : metric === 'power'
+        ? sampleCalcTotal(hovered)
+        : sampleMetricValue(hovered, metric, 0)
     : 0;
 
   const move = (e) => {
@@ -1299,26 +1345,30 @@ function LivePowerChart({ history, ports, metric, axisMaximum, expands, selected
               <text x=${plot.x - 6} y=${yOf(v)} class="energy__axis-label" text-anchor="end" dominant-baseline="middle">${v} ${unit}</text>`,
           )}
           ${metric === 'power' ? html`<path d=${area} fill="url(#energy-live-fill)" />` : null}
-          ${ports.map(({ slot: i }) => {
-            // For power use perPort; for V/I use perPortVoltage/perPortCurrent.
-            const hasData = history.some((s) => {
-              if (metric === 'power') return s.perPort && i < s.perPort.length;
-              if (metric === 'voltage') return s.perPortVoltage && i < s.perPortVoltage.length;
-              return s.perPortCurrent && i < s.perPortCurrent.length;
-            });
-            if (!hasData) return null;
-            const d = monotonePath(history.map((s) => [xOf(s.t), yOf(sampleMetricValue(s, metric, i))]));
-            return html`<path
-              d=${d}
-              fill="none"
-              stroke=${portColor(i)}
-              stroke-opacity=${i === 0 ? 0.82 : 0.68}
-              stroke-width="1"
-              stroke-linecap="round"
-              stroke-dasharray=${i === 0 ? undefined : `${3 + i} ${2 + i}`}
-            />`;
-          })}
-          ${metric === 'power' ? html`<path d=${totalPath} fill="none" stroke="var(--c-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />` : null}
+          ${selectedPort != null
+            ? html`<path
+                d=${monotonePath(history.filter((s) => samplePerPortLen(s, metric) > selectedPort).map((s) => [xOf(s.t), yOf(sampleMetricValue(s, metric, selectedPort))])}
+                fill="none"
+                stroke=${portColor(selectedPort)}
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />`
+            : ports.map(({ slot: i }) => {
+                const hasData = history.some((s) => samplePerPortLen(s, metric) > i);
+                if (!hasData) return null;
+                const d = monotonePath(history.map((s) => [xOf(s.t), yOf(sampleMetricValue(s, metric, i))]));
+                return html`<path
+                  d=${d}
+                  fill="none"
+                  stroke=${portColor(i)}
+                  stroke-opacity=${i === 0 ? 0.82 : 0.68}
+                  stroke-width="1"
+                  stroke-linecap="round"
+                  stroke-dasharray=${i === 0 ? undefined : `${3 + i} ${2 + i}`}
+                />`;
+              })}
+          ${metric === 'power' && selectedPort == null ? html`<path d=${totalPath} fill="none" stroke="var(--c-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />` : null}
           ${ticks.map(
             (tk) => html`<text x=${tk.x} y=${base + 13} class="energy__axis-label" text-anchor="middle">${tk.text}</text>`,
           )}
