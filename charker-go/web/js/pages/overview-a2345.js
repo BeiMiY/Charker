@@ -35,6 +35,18 @@ const TIMER_PRESETS = [3600, 7200, 10800];
 const CHART_OPTIONS = [50, 100, 150, 200, 250];
 const MAXIMUM_INTEGRABLE_GAP = 120;
 
+/** Computed total power from a history sample (sum of V×I per port). */
+function calcTotal(sample) {
+  var v = sample.perPortVoltage;
+  var i = sample.perPortCurrent;
+  if (v && i && v.length) {
+    var total = 0;
+    for (var k = 0; k < v.length; k++) total += v[k] * i[k];
+    return total;
+  }
+  return sample.total;
+}
+
 // ---- Helpers ---------------------------------------------------------------------
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -480,12 +492,12 @@ function PortRow({ state, snap, port, index, selected, onSelect }) {
   else if (settings && control && !control.isOn) detail = t('已关闭');
   else if (!isOn(value)) detail = t('未输出');
   else if (reads) {
-    const electrical = tf('%.2f V · %.2f A', value.voltage, value.current);
+    const electrical = tf('%.2f V · %.2f A · %.2f W', value.voltage, value.current, value.voltage * value.current);
     detail = value.cable != null ? tf('%@ · %@', electrical, cableLabel(value.cable)) : electrical;
   } else detail = t('已开启 · 等待负载');
 
   const a11y = [];
-  if (reads) a11y.push(tf('%.1f 瓦', value.power));
+  if (reads) a11y.push(tf('%.2f 瓦', value.voltage * value.current));
   a11y.push(detail);
   if (value?.fastCharge != null) a11y.push(fastChargeLabel(value.fastCharge));
   if (stale) a11y.push(t('数据已陈旧'));
@@ -531,7 +543,7 @@ function PortRow({ state, snap, port, index, selected, onSelect }) {
     </div>
     <span class="a2345-port__spacer"></span>
     <span class="a2345-port__power">
-      <span class=${cx('num', powerTint)}>${reads ? formatted(value.power, 1) : PLACEHOLDER}</span>
+      <span class=${cx('num', powerTint)}>${reads ? formatted(value.voltage * value.current, 2) : PLACEHOLDER}</span>
       <span class="t-micro c-tertiary">W</span>
     </span>
     ${settings ? html`<${PortControls} snap=${snap} group=${group} />` : null}
@@ -778,15 +790,15 @@ function PowerChart({ history, selectedIndex, axisMax, stale }) {
   const xOf = (time) => plot.x + ((time - t0) / span) * plot.w;
   const yOf = (w) => plot.y + plot.h - (Math.min(Math.max(w, 0), ceiling) / ceiling) * plot.h;
 
-  const line = monotonePath(history.map((s) => [xOf(s.t), yOf(s.total)]));
+  const line = monotonePath(history.map((s) => [xOf(s.t), yOf(calcTotal(s))]));
   const area =
     history.length > 1 ? `${line}L${xOf(t1)},${plot.y + plot.h}L${xOf(t0)},${plot.y + plot.h}Z` : '';
   const portLine =
     selectedIndex != null
       ? monotonePath(
           history
-            .filter((s) => selectedIndex < (s.perPort?.length || 0))
-            .map((s) => [xOf(s.t), yOf(s.perPort[selectedIndex])]),
+            .filter((s) => (s.perPortVoltage?.length || 0) > selectedIndex)
+            .map((s) => [xOf(s.t), yOf((s.perPortVoltage[selectedIndex] || 0) * (s.perPortCurrent[selectedIndex] || 0))]),
         )
       : '';
   const ticks = size.w ? timeTicks(t0, t1, 4) : [];
@@ -860,12 +872,12 @@ function historyStats(history) {
   let sum = 0;
   let energy = 0;
   history.forEach((s, i) => {
-    peak = Math.max(peak, s.total);
-    sum += s.total;
+    peak = Math.max(peak, calcTotal(s));
+    sum += calcTotal(s);
     if (i === 0) return;
     const previous = history[i - 1];
     const seconds = (s.t - previous.t) / 1000;
-    if (seconds > 0 && seconds < MAXIMUM_INTEGRABLE_GAP) energy += (seconds * (s.total + previous.total)) / 2 / 3600;
+    if (seconds > 0 && seconds < MAXIMUM_INTEGRABLE_GAP) energy += (seconds * (calcTotal(s) + calcTotal(previous))) / 2 / 3600;
   });
   return { peak, average: sum / history.length, energyWh: energy };
 }
@@ -900,7 +912,7 @@ export default function A2345Dashboard({ state }) {
   const stage = snap?.stage || 'idle';
   const history = snap?.history || [];
   const stats = useMemo(() => historyStats(history), [history]);
-  const chartPeak = history.reduce((m, s) => Math.max(m, s.total), 0);
+  const chartPeak = history.reduce((m, s) => Math.max(m, calcTotal(s)), 0);
   const scalePreference = state.prefs.a2345PowerChartMaximum || 0;
   const axisMax = effectiveChartMaximum(scalePreference, chartPeak);
   const failureReason = stage === 'failed' ? tt(snap?.failure) : null;
@@ -908,7 +920,7 @@ export default function A2345Dashboard({ state }) {
   const settings = snap?.a2345?.settings || null;
   const wide = contentWidth === 0 || contentWidth >= 720;
   const selectedIndex = selectedPort != null ? product.ports.indexOf(selectedPort) : null;
-  const total = telemetry ? telemetry.ports.reduce((sum, p) => sum + (isOn(p) ? p.power : 0), 0) : null;
+  const total = telemetry ? telemetry.ports.reduce((sum, p) => sum + (isOn(p) ? p.voltage * p.current : 0), 0) : null;
   const activeCount = telemetry ? telemetry.ports.filter(isDelivering).length : 0;
   const tone = stateTone(snap);
   const statusLabel = snap ? tt(snap.statusLabel) : t('未连接');
