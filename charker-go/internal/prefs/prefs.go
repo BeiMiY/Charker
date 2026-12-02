@@ -66,8 +66,12 @@ type Preferences struct {
 	// "all" range is not remembered, as on macOS).
 	DashboardEnergyScope string `json:"dashboardEnergyScope"`
 	// PowerChartMaximum is the power chart's ceiling in watts; 0 is automatic.
-	PowerChartMaximum      int     `json:"a2687PowerChartMaximum"`
-	A2345PowerChartMaximum int     `json:"a2345PowerChartMaximum"`
+	PowerChartMaximum          int     `json:"a2687PowerChartMaximum"`
+	A2345PowerChartMaximum     int     `json:"a2345PowerChartMaximum"`
+	A2687VoltageChartMaximum   int     `json:"a2687VoltageChartMaximum"`
+	A2345VoltageChartMaximum   int     `json:"a2345VoltageChartMaximum"`
+	A2687CurrentChartMaximum   int     `json:"a2687CurrentChartMaximum"`
+	A2345CurrentChartMaximum   int     `json:"a2345CurrentChartMaximum"`
 	EnergyCurrencyCode     string  `json:"energyCurrencyCode"`
 	EnergyPricePerKWh      float64 `json:"energyPricePerKWh"`
 
@@ -167,6 +171,26 @@ func Normalize(p Preferences) Preferences {
 	case 0, 50, 100, 150, 200, 250:
 	default:
 		p.A2345PowerChartMaximum = 0
+	}
+	switch p.A2687VoltageChartMaximum {
+	case 0, 5, 15, 20, 25, 30:
+	default:
+		p.A2687VoltageChartMaximum = 0
+	}
+	switch p.A2345VoltageChartMaximum {
+	case 0, 5, 15, 20, 25, 30:
+	default:
+		p.A2345VoltageChartMaximum = 0
+	}
+	switch p.A2687CurrentChartMaximum {
+	case 0, 1, 3, 5, 10, 20, 50:
+	default:
+		p.A2687CurrentChartMaximum = 0
+	}
+	switch p.A2345CurrentChartMaximum {
+	case 0, 1, 3, 5, 10, 20, 50:
+	default:
+		p.A2345CurrentChartMaximum = 0
 	}
 	switch strings.ToUpper(p.DemoProduct) {
 	case "A2345":
