@@ -50,12 +50,11 @@ func (s *Charker) OpenExternal(url string) (any, error) {
 
 // The About page's links.
 const (
-	githubURL = "https://github.com/qzz0518/Charker"
-	xURL      = "https://x.com/zerah_eth"
+	githubURL = "https://github.com/BeiMiY/Charker"
 )
 
 func externalURLAllowed(url string) bool {
-	return url == githubURL || url == xURL
+	return url == githubURL
 }
 
 // RefreshLaunchAtLogin reads whether Windows still starts Charker at login

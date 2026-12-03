@@ -7,8 +7,7 @@ import { call, setActionMessage } from '../core/store.js';
 import { ActionButton, SlateCard } from '../ui/components.js';
 import { SettingsGroup, SettingsPage } from './settings.js';
 
-const GITHUB_URL = 'https://github.com/qzz0518/Charker';
-const X_URL = 'https://x.com/zerah_eth';
+const GITHUB_URL = 'https://github.com/BeiMiY/Charker';
 
 /** AppModel.versionText: nil for a development build. */
 function versionText(version) {
@@ -49,7 +48,6 @@ export default function AboutPage({ state }) {
       </div>
       <div class="about-card__links">
         <${LinkButton} title=${t('打开 Charker 的 GitHub 仓库')} url=${GITHUB_URL} mark="GitHub" size=${19} />
-        <${LinkButton} title=${t('在 X 上关注 @zerah_eth')} url=${X_URL} mark="X" size=${17} />
       </div>
     </${SlateCard}>
 

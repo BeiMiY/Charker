@@ -38,7 +38,7 @@ export default {
   ],
   updates: {
     publicKey: "rmpttrrJN9DpDOezJI2SVN0v3hP3panf9JiWLygIMgE=",
-    github: "qzz0518/Charker",
+    github: "BeiMiY/Charker",
     ...(existsSync(updateKey) && { privateKey: updateKey }),
   },
 };
