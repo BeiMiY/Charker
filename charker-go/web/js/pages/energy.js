@@ -66,7 +66,7 @@ const productPorts = (labels) =>
 // PowerChartScale.options(for:) and the preference key per product.
 const CHART_OPTIONS = [50, 100, 150, 200, 250];
 const VOLTAGE_OPTIONS = [5, 15, 20, 25, 30];
-const CURRENT_OPTIONS = [1, 3, 5, 10, 20, 50];
+const CURRENT_OPTIONS = [10, 15, 20, 25, 30];
 const metricOptions = (metric) => metric === 'power' ? CHART_OPTIONS : metric === 'voltage' ? VOLTAGE_OPTIONS : CURRENT_OPTIONS;
 const chartPreferenceKey = (product, metric) => {
   const prefix = product === 'A2345' ? 'a2345' : 'a2687';
