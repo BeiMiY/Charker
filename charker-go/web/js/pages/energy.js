@@ -1285,8 +1285,9 @@ function LivePowerChart({ history, ports, metric, selectedPort, axisMaximum, exp
   var unit = SESSION_METRIC_UNIT[metric] || 'W';
   var ceiling = metric === 'power' ? powerChartCeiling(axisMaximum) : (axisMaximum || 1);
   var axis = metric === 'power' ? chartAxisValues(axisMaximum) : (function() {
-    var ticks = niceTicks(ceiling, 4);
-    if (ticks[ticks.length - 1] !== ceiling) ticks.push(ceiling);
+    var step = ceiling / 5;
+    var ticks = [];
+    for (var i = 0; i <= 5; i++) ticks.push(Math.round(step * i));
     return ticks;
   })();
   var yLabels = axis.map(function(v) { return v + ' ' + unit; });
