@@ -9,7 +9,9 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
+	"strings"
 
 	"charker/internal/app"
 	"charker/internal/prefs"
@@ -28,7 +30,29 @@ var webFS embed.FS
 // version of mygo.config.ts, the macOS app's CFBundleShortVersionString.
 var version string
 
+// detectProxy returns the system HTTP proxy URL, or "" when none is set.
+// It checks environment variables first, then the Windows registry.
+func detectProxy() string {
+	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"} {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	// Windows system proxy from the registry.
+	if data, err := registryReadProxy(); err == nil && data != "" {
+		return data
+	}
+	return ""
+}
+
 func main() {
+	// Route Go HTTP through the system proxy so update checks can reach GitHub.
+	if proxy := detectProxy(); proxy != "" {
+		http.DefaultTransport = &http.Transport{
+			Proxy: http.ProxyURL(mustParseURL(proxy)),
+		}
+		log.Printf("using HTTP proxy: %s", proxy)
+	}
 	if f := logFile(); f != nil {
 		defer f.Close()
 		log.SetOutput(io.MultiWriter(f, os.Stderr))
