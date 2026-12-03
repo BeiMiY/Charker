@@ -1287,7 +1287,7 @@ function LivePowerChart({ history, ports, metric, selectedPort, axisMaximum, exp
   var axis = metric === 'power' ? chartAxisValues(axisMaximum) : (function() {
     var step = ceiling / 5;
     var ticks = [];
-    for (var i = 0; i <= 5; i++) ticks.push(Math.round(step * i));
+    for (var i = 0; i <= 5; i++) ticks.push(Math.round(step * i * 100) / 100);
     return ticks;
   })();
   var yLabels = axis.map(function(v) { return v + ' ' + unit; });
