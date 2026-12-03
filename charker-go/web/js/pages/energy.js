@@ -1284,7 +1284,11 @@ function LivePowerChart({ history, ports, metric, selectedPort, axisMaximum, exp
   var size = _sz[1];
   var unit = SESSION_METRIC_UNIT[metric] || 'W';
   var ceiling = metric === 'power' ? powerChartCeiling(axisMaximum) : (axisMaximum || 1);
-  var axis = metric === 'power' ? chartAxisValues(axisMaximum) : niceTicks(ceiling, 4);
+  var axis = metric === 'power' ? chartAxisValues(axisMaximum) : (function() {
+    var ticks = niceTicks(ceiling, 4);
+    if (ticks[ticks.length - 1] !== ceiling) ticks.push(ceiling);
+    return ticks;
+  })();
   var yLabels = axis.map(function(v) { return v + ' ' + unit; });
   var plot = plotFrame(size, yLabels);
   var lo = history[0].t;
