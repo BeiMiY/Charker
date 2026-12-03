@@ -37,7 +37,7 @@ export default {
     "../THIRD-PARTY-NOTICES.md",
   ],
   updates: {
-    publicKey: "rmpttrrJN9DpDOezJI2SVN0v3hP3panf9JiWLygIMgE=",
+    publicKey: "L76WZaiZR+/xTCC/Q48Z5Hu6xADxNpLmxRr/I95ZrR0=",
     github: "BeiMiY/Charker",
     ...(existsSync(updateKey) && { privateKey: updateKey }),
   },
