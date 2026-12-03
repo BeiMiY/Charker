@@ -173,22 +173,22 @@ func Normalize(p Preferences) Preferences {
 		p.A2345PowerChartMaximum = 0
 	}
 	switch p.A2687VoltageChartMaximum {
-	case 0, 5, 15, 20, 25, 30:
+	case 0, 10, 15, 20, 25, 30:
 	default:
 		p.A2687VoltageChartMaximum = 0
 	}
 	switch p.A2345VoltageChartMaximum {
-	case 0, 5, 15, 20, 25, 30:
+	case 0, 10, 15, 20, 25, 30:
 	default:
 		p.A2345VoltageChartMaximum = 0
 	}
 	switch p.A2687CurrentChartMaximum {
-	case 0, 10, 15, 20, 25, 30:
+	case 0, 1, 3, 5, 10, 20, 50:
 	default:
 		p.A2687CurrentChartMaximum = 0
 	}
 	switch p.A2345CurrentChartMaximum {
-	case 0, 10, 15, 20, 25, 30:
+	case 0, 1, 3, 5, 10, 20, 50:
 	default:
 		p.A2345CurrentChartMaximum = 0
 	}
